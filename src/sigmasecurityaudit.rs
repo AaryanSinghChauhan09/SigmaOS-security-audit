@@ -3,14 +3,9 @@
 //! Provides comprehensive security audit and compliance inspired by Linux security tools.
 //! Supports security scanning, vulnerability detection, and compliance reporting.
 
-
 extern crate alloc;
 
-use alloc::{
-    collections::BTreeMap,
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::{collections::BTreeMap, string::String, vec::Vec};
 
 /// Security issue severity
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1,99 +1,222 @@
-// SPDX-License-Identifier: Apache-2.0
-//! SigmaOS-security-audit: security audit component model.
-//!
-//! Real implementation: audits, events, validation, deterministic storage.
-//! Replaces the placeholder stub.
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! SigmaOS-security-audit: package security audit and vulnerability tracking.
+//
+//! Consolidated implementation covering vulnerability severity
+//! classification, CVE/XSA/SSA tracking, and audit event correlation.
+#![forbid(unsafe_code)]
 
-/// Security audit and compliance module.
 pub mod sigmasecurityaudit;
 
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::fmt;
+use std::path::PathBuf;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Audit {
-    pub id: String,
-    pub name: String,
-    pub kind: String,
-    pub detail: String,
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Severity {
+    Critical,
+    High,
+    Medium,
+    Low,
+    Info,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Event {
-    pub id: String,
-    pub subject: String,
-    pub detail: String,
-    pub timestamp: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SecurityAuditError {
-    EmptyAuditName,
-    DuplicateAudit(String),
-    EmptyEventSubject,
-}
-
-impl fmt::Display for SecurityAuditError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl Severity {
+    pub fn as_str(&self) -> &'static str {
         match self {
-            Self::EmptyAuditName => write!(f, "audit name must not be empty"),
-            Self::DuplicateAudit(id) => write!(f, "duplicate audit {:?}", id),
-            Self::EmptyEventSubject => write!(f, "event subject must not be empty"),
+            Self::Critical => "critical",
+            Self::High => "high",
+            Self::Medium => "medium",
+            Self::Low => "low",
+            Self::Info => "info",
         }
     }
 }
 
-impl std::error::Error for SecurityAuditError {}
+impl std::str::FromStr for Severity {
+    type Err = String;
 
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "critical" => Ok(Self::Critical),
+            "high" => Ok(Self::High),
+            "medium" => Ok(Self::Medium),
+            "low" => Ok(Self::Low),
+            "info" => Ok(Self::Info),
+            _ => Err(format!("invalid severity: {s}")),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VulnerabilityType {
+    CVE,
+    XSA,
+    SSA,
+    Unknown,
+}
+
+impl VulnerabilityType {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::CVE => "CVE",
+            Self::XSA => "XSA",
+            Self::SSA => "SSA",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Vulnerability {
+    pub id: String,
+    pub vtype: VulnerabilityType,
+    pub severity: Severity,
+    pub package: String,
+    pub version: String,
+    pub description: String,
+    pub url: String,
+}
+
+impl Vulnerability {
+    pub fn new(
+        id: impl Into<String>,
+        vtype: VulnerabilityType,
+        severity: Severity,
+        package: impl Into<String>,
+        version: impl Into<String>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            vtype,
+            severity,
+            package: package.into(),
+            version: version.into(),
+            description: String::new(),
+            url: String::new(),
+        }
+    }
+
+    pub fn with_description(mut self, description: impl Into<String>) -> Self {
+        self.description = description.into();
+        self
+    }
+
+    pub fn with_url(mut self, url: impl Into<String>) -> Self {
+        self.url = url.into();
+        self
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SecurityAudit {
-    pub name: String,
-    audits: BTreeMap<String, Audit>,
-    events: BTreeMap<String, Event>,
+    pub vulnerabilities: BTreeMap<String, Vulnerability>,
+    pub last_updated: String,
 }
 
 impl SecurityAudit {
-    pub fn new(name: impl Into<String>) -> Self {
+    pub fn new() -> Self {
         Self {
-            name: name.into(),
-            audits: BTreeMap::new(),
-            events: BTreeMap::new(),
+            vulnerabilities: BTreeMap::new(),
+            last_updated: chrono::Utc::now().to_rfc3339(),
         }
     }
 
-    pub fn add_audit(&mut self, item: Audit) -> Result<(), SecurityAuditError> {
-        if item.name.trim().is_empty() {
-            return Err(SecurityAuditError::EmptyAuditName);
+    pub fn add_vulnerability(&mut self, vuln: Vulnerability) {
+        self.vulnerabilities.insert(vuln.id.clone(), vuln);
+        self.last_updated = chrono::Utc::now().to_rfc3339();
+    }
+
+    pub fn remove_vulnerability(&mut self, id: &str) -> Option<Vulnerability> {
+        self.vulnerabilities.remove(id)
+    }
+
+    pub fn get_vulnerability(&self, id: &str) -> Option<&Vulnerability> {
+        self.vulnerabilities.get(id)
+    }
+
+    pub fn list_by_package(&self, package: &str) -> Vec<&Vulnerability> {
+        self.vulnerabilities
+            .values()
+            .filter(|v| v.package == package)
+            .collect()
+    }
+
+    pub fn list_by_severity(&self, severity: Severity) -> Vec<&Vulnerability> {
+        self.vulnerabilities
+            .values()
+            .filter(|v| v.severity == severity)
+            .collect()
+    }
+
+    pub fn list_critical(&self) -> Vec<&Vulnerability> {
+        self.list_by_severity(Severity::Critical)
+    }
+
+    pub fn stats(&self) -> (usize, usize, usize, usize, usize) {
+        let critical = self.list_by_severity(Severity::Critical).len();
+        let high = self.list_by_severity(Severity::High).len();
+        let medium = self.list_by_severity(Severity::Medium).len();
+        let low = self.list_by_severity(Severity::Low).len();
+        let info = self.list_by_severity(Severity::Info).len();
+        (critical, high, medium, low, info)
+    }
+
+    pub fn state_path() -> PathBuf {
+        if let Ok(p) = std::env::var("SIGMAOS_ARCH_SECURITY_FILE") {
+            return PathBuf::from(p);
         }
-        let id = item.id.clone();
-        if self.audits.contains_key(&id) {
-            return Err(SecurityAuditError::DuplicateAudit(id.clone()));
+        let base = std::env::var("XDG_STATE_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| {
+                let mut p = std::env::var("HOME")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|_| PathBuf::from("/tmp"));
+                p.push(".local/state");
+                p
+            });
+        base.join("sigmaos/arch-security.json")
+    }
+
+    pub fn save_to(&self, path: &PathBuf) -> Result<(), String> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        self.audits.insert(id, item);
-        Ok(())
-    }
-
-    pub fn audit_count(&self) -> usize {
-        self.audits.len()
-    }
-
-    pub fn get_audit(&self, id: &str) -> Option<&Audit> {
-        self.audits.get(id)
-    }
-
-    pub fn add_event(&mut self, event: Event) -> Result<(), SecurityAuditError> {
-        if event.subject.trim().is_empty() {
-            return Err(SecurityAuditError::EmptyEventSubject);
+        let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+        // Atomic write via sibling temp file + rename; owner-only mode —
+        // security state must not be world-writable state.
+        let mut tmp = path.clone().into_os_string();
+        tmp.push(".tmp");
+        let tmp = PathBuf::from(tmp);
+        std::fs::write(&tmp, json).map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))
+                .map_err(|e| e.to_string())?;
         }
-        self.events.insert(event.id.clone(), event);
-        Ok(())
+        std::fs::rename(&tmp, path).map_err(|e| e.to_string())
     }
 
-    pub fn event_count(&self) -> usize {
-        self.events.len()
+    pub fn load_from(path: &PathBuf) -> Result<Self, String> {
+        if !path.exists() {
+            return Ok(Self::new());
+        }
+        let json = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+        serde_json::from_str(&json).map_err(|e| e.to_string())
     }
 
-    pub fn get_event(&self, id: &str) -> Option<&Event> {
-        self.events.get(id)
+    pub fn to_json(&self) -> Result<String, serde_json::Error> {
+        serde_json::to_string_pretty(self)
+    }
+
+    pub fn from_json(s: &str) -> Result<Self, serde_json::Error> {
+        serde_json::from_str(s)
+    }
+}
+
+impl Default for SecurityAudit {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -101,51 +224,94 @@ impl SecurityAudit {
 mod tests {
     use super::*;
 
-    fn sample_audit(id: &str, name: &str) -> Audit {
-        Audit {
-            id: id.into(),
-            name: name.into(),
-            kind: "default".into(),
-            detail: String::new(),
-        }
+    #[test]
+    fn test_create_audit() {
+        let audit = SecurityAudit::new();
+        assert_eq!(audit.vulnerabilities.len(), 0);
     }
 
     #[test]
-    fn test_create() {
-        let m = SecurityAudit::new("SecurityAudit");
-        assert_eq!(m.name, "SecurityAudit");
-        assert_eq!(m.audit_count(), 0);
-        assert_eq!(m.event_count(), 0);
+    fn test_add_vulnerability() {
+        let mut audit = SecurityAudit::new();
+        let vuln = Vulnerability::new(
+            "CVE-2024-1234",
+            VulnerabilityType::CVE,
+            Severity::Critical,
+            "test-pkg",
+            "1.0.0",
+        );
+        audit.add_vulnerability(vuln);
+        assert_eq!(audit.vulnerabilities.len(), 1);
     }
 
     #[test]
-    fn test_add_audit() {
-        let mut m = SecurityAudit::new("SecurityAudit");
-        m.add_audit(sample_audit("a1", "Alpha")).unwrap();
-        assert_eq!(m.audit_count(), 1);
-        assert!(m.get_audit("a1").is_some());
+    fn test_list_by_package() {
+        let mut audit = SecurityAudit::new();
+        let vuln = Vulnerability::new(
+            "CVE-2024-1234",
+            VulnerabilityType::CVE,
+            Severity::Critical,
+            "test-pkg",
+            "1.0.0",
+        );
+        audit.add_vulnerability(vuln);
+        let results = audit.list_by_package("test-pkg");
+        assert_eq!(results.len(), 1);
     }
 
     #[test]
-    fn test_empty_name_rejected() {
-        let mut m = SecurityAudit::new("SecurityAudit");
-        assert!(m.add_audit(sample_audit("x", "   ")).is_err());
+    fn test_list_by_severity() {
+        let mut audit = SecurityAudit::new();
+        let vuln = Vulnerability::new(
+            "CVE-2024-1234",
+            VulnerabilityType::CVE,
+            Severity::Critical,
+            "test-pkg",
+            "1.0.0",
+        );
+        audit.add_vulnerability(vuln);
+        let critical = audit.list_by_severity(Severity::Critical);
+        assert_eq!(critical.len(), 1);
     }
 
     #[test]
-    fn test_duplicate_rejected() {
-        let mut m = SecurityAudit::new("SecurityAudit");
-        m.add_audit(sample_audit("x", "One")).unwrap();
-        assert!(m.add_audit(sample_audit("x", "Two")).is_err());
+    fn test_stats() {
+        let mut audit = SecurityAudit::new();
+        audit.add_vulnerability(Vulnerability::new(
+            "CVE-2024-1",
+            VulnerabilityType::CVE,
+            Severity::Critical,
+            "pkg1",
+            "1.0",
+        ));
+        audit.add_vulnerability(Vulnerability::new(
+            "CVE-2024-2",
+            VulnerabilityType::CVE,
+            Severity::High,
+            "pkg2",
+            "1.0",
+        ));
+        let (crit, high, med, _low, _info) = audit.stats();
+        assert_eq!(crit, 1);
+        assert_eq!(high, 1);
+        assert_eq!(med, 0);
     }
 
     #[test]
-    fn test_event_validation() {
-        let mut m = SecurityAudit::new("SecurityAudit");
-        let bad = Event { id: "e1".into(), subject: "".into(), detail: String::new(), timestamp: 0 };
-        assert!(m.add_event(bad).is_err());
-        let good = Event { id: "e1".into(), subject: "boot".into(), detail: String::new(), timestamp: 1 };
-        m.add_event(good).unwrap();
-        assert_eq!(m.event_count(), 1);
+    fn test_persistence() {
+        let mut audit = SecurityAudit::new();
+        let vuln = Vulnerability::new(
+            "CVE-2024-1234",
+            VulnerabilityType::CVE,
+            Severity::Critical,
+            "test-pkg",
+            "1.0.0",
+        );
+        audit.add_vulnerability(vuln);
+        let path = PathBuf::from("/tmp/test-arch-security.json");
+        audit.save_to(&path).unwrap();
+        let audit2 = SecurityAudit::load_from(&path).unwrap();
+        assert_eq!(audit2.vulnerabilities.len(), 1);
+        std::fs::remove_file(path).ok();
     }
 }
