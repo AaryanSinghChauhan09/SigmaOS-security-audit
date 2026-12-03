@@ -1,6 +1,6 @@
 //! SigmaSecurityAudit - Security Audit and Compliance System
 //!
-//! Provides comprehensive security audit and compliance inspired by Linux security tools.
+//! Provides comprehensive security audit and compliance SigmaOS-native component
 //! Supports security scanning, vulnerability detection, and compliance reporting.
 
 extern crate alloc;
