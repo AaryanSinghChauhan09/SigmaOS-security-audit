@@ -1,6 +1,6 @@
 ---
 name: sigmaos-security-audit-maintenance
-description: Maintain SigmaOS-security-audit (system): Security audit component for SigmaOS
+description: "Maintain SigmaOS-security-audit (system): Security audit component for SigmaOS"
 ---
 
 # SigmaOS-security-audit Maintenance & Parity Skill
