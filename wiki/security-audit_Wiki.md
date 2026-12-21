@@ -1,6 +1,6 @@
 # SigmaOS-security-audit Component Wiki
 
-Security audit component for SigmaOS
+package security audit and vulnerability tracking
 
 ## Component contract
 
