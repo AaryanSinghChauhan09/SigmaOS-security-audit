@@ -3,7 +3,7 @@ name = "SigmaOS-security-audit"
 tier = 2
 stability = "beta"
 language = "rust"
-description = "Security audit component for SigmaOS"
+description = "package security audit and vulnerability tracking"
 upstream = []
 
 [contract]
