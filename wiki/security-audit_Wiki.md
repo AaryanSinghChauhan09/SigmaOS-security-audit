@@ -4,7 +4,7 @@ package security audit and vulnerability tracking
 
 ## Component contract
 
-- **Provides:** sigmasecurityaudit
+- **Provides:** `sigmasecurityaudit`
 - **Maturity:** Implemented
 - **Language:** rust
 
