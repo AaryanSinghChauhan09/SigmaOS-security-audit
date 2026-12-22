@@ -1,6 +1,6 @@
 # SigmaOS-security-audit
 
-- **Description:** Security audit component for SigmaOS
+- **Description:** package security audit and vulnerability tracking
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 3 source file(s), ~744 non-empty LOC
 - **Tests:** `tests/` present

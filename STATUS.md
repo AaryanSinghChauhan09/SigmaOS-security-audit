@@ -4,7 +4,7 @@
 
 ## 1. Current Working Status
 
-- **Description:** Security audit component for SigmaOS
+- **Description:** package security audit and vulnerability tracking
 - **Working State:** **Implemented & Tested**
 - **Component Metadata:** Name `SigmaOS-security-audit` · Version `0.1.0` · Kind `security_core` · Category `Security`
 - **Declared Maturity:** `Implemented` | **Active Registry (`COMPONENTS-ACTIVE.toml`):** Yes
