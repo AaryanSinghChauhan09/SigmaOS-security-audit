@@ -89,7 +89,7 @@ Section: utils
 Priority: optional
 Depends: libc6
 Description: package security audit and vulnerability tracking
- package security audit and vulnerability tracking
+ SigmaOS component: package security audit and vulnerability tracking
 CTL
 
 PKG_DESC="$(sed -n 's/^Description: //p' "${STAGE}/DEBIAN/control" | head -1)"
