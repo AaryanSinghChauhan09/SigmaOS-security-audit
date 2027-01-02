@@ -1,6 +1,7 @@
 ## SigmaOS-security-audit
 
 - [Home](Home.md)
+- [Development-Plan](Development-Plan.md) — SigmaOS-security-audit — Development Plan
 - [security-audit_Wiki](security-audit_Wiki.md) — SigmaOS-security-audit Component Wiki
 
 ## Fleet
